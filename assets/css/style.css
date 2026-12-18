@@ -1,0 +1,10 @@
+/* Небольшое дополнение к Bootstrap */
+.auth-card { max-width: 460px; margin: 40px auto; }
+.card { border: 0; box-shadow: 0 .125rem .35rem rgba(0, 0, 0, .08); }
+.stat-card .display-6 { font-weight: 600; }
+.table td, .table th { vertical-align: middle; }
+.table-hover tbody tr:hover { filter: brightness(.97); }
+.badge { font-weight: 500; }
+.navbar-brand { letter-spacing: .3px; }
+dt { color: #6c757d; font-weight: 500; font-size: .875rem; }
+:root { --bs-card-border-radius: 0px; --bs-border-radius: 0px; --bs-border-radius-sm: 0px; }
