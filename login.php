@@ -13,18 +13,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($login === '' || $pass === '') {
         $error = 'Введите логин и пароль.';
     } else {
-        // Вход по имени пользователя ИЛИ по e-mail
         $st = $pdo->prepare('SELECT * FROM users WHERE username=? OR email=? LIMIT 1');
         $st->execute([$login, $login]);
         $user = $st->fetch();
 
         if ($user && password_verify($pass, $user['password_hash'])) {
-            session_regenerate_id(true); // защита от фиксации сессии
+            session_regenerate_id(true);
             $_SESSION['user_id']  = (int)$user['id'];
             $_SESSION['username'] = $user['username'];
             $_SESSION['role']     = $user['role'];
             setFlash('success', 'Добро пожаловать, ' . $user['username'] . '!');
-            // Разграничение: админ → админ-панель, пользователь → личный кабинет
             redirect($user['role'] === 'admin' ? BASE_URL . '/admin/index.php' : BASE_URL . '/index.php');
         }
         $error = 'Неверный логин или пароль.';

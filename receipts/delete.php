@@ -17,8 +17,8 @@ if (!$r || (int)$r['user_id'] !== (int)$u['id']) {
     redirect(BASE_URL . '/index.php');
 }
 
-$pdo->prepare('DELETE FROM receipts WHERE id=?')->execute([$id]);
-@unlink(__DIR__ . '/../' . $r['file_path']);
+$pdo->prepare('DELETE FROM receipts WHERE id=?')->execute([$id]); // receipt_ocr удалится каскадно
+removeReceiptFiles($r['file_path'], $id);
 
 setFlash('success', 'Чек удалён.');
 redirect(BASE_URL . '/appliances/view.php?id=' . (int)$r['appliance_id']);

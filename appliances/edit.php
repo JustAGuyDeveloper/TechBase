@@ -4,7 +4,6 @@ requireLogin();
 $u = currentUser();
 
 $id = (int)($_POST['id'] ?? $_GET['id'] ?? 0);
-// Пользователь редактирует только свою технику
 $st = $pdo->prepare('SELECT * FROM appliances WHERE id=? AND user_id=?');
 $st->execute([$id, $u['id']]);
 $a = $st->fetch();

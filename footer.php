@@ -2,7 +2,7 @@
 
 <footer class="bg-white border-top py-3 mt-5">
     <div class="container text-center text-muted small">
-        Информационная система учёта бытовой техники с контролем гарантийных сроков - <?= date('Y') ?>
+        Информационная система учёта бытовой техники с контролем гарантийных сроков · PHP + MySQL + OCR · <?= date('Y') ?>
     </div>
 </footer>
 

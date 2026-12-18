@@ -11,10 +11,10 @@ const DB_USER = 'root';
 const DB_PASS = '';
 
 // --- Настройки приложения ---
-const EXPIRING_DAYS = 30;                 // порог статуса «истекает» (синхронно с VIEW)
-const MAX_FILE_SIZE = 10 * 1024 * 1024;   // 10 МБ на чек
+const EXPIRING_DAYS = 30;
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const UPLOAD_DIR    = __DIR__ . '/uploads';
-const ALLOWED_MIME  = [                   // допустимые типы чеков
+const ALLOWED_MIME  = [
     'application/pdf' => 'pdf',
     'image/jpeg'      => 'jpg',
     'image/png'       => 'png',
@@ -24,7 +24,15 @@ const CATEGORIES = [
     'Пылесос', 'Посудомоечная машина', 'Кондиционер', 'Электрочайник', 'Другое',
 ];
 
-// --- Базовый URL проекта (определяется автоматически, папку можно назвать как угодно) ---
+// --- OCR (распознавание чеков) ---
+const OCR_ENABLED   = true;
+const OCR_PYTHON    = 'python'; // 'py' или полный путь к python.exe; '' — вызывать Tesseract напрямую
+const OCR_TESSERACT = 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe';
+const OCR_LANG      = 'rus+eng';
+
+require_once __DIR__ . '/ocr/ocr_service.php';
+
+// --- Базовый URL проекта (определяется автоматически) ---
 $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
 if (preg_match('~^(.*?)/(appliances|receipts|admin)/[^/]*$~', $script, $m)) {
     $base = $m[1];
@@ -52,14 +60,11 @@ try {
 // ================= Общие функции =================
 
 function e(?string $v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
-
 function redirect(string $url) { header('Location: ' . $url); exit; }
 
-// Flash-сообщения (одноразовые уведомления)
 function setFlash(string $type, string $msg): void { $_SESSION['flash'] = ['type' => $type, 'msg' => $msg]; }
 function getFlash(): ?array { $f = $_SESSION['flash'] ?? null; unset($_SESSION['flash']); return $f; }
 
-// CSRF-защита форм
 function csrfToken(): string {
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
     return $_SESSION['csrf'];
@@ -72,7 +77,6 @@ function checkCsrf(): void {
     }
 }
 
-// Текущий пользователь (берётся из БД, чтобы роль всегда была актуальной)
 function currentUser(): ?array {
     global $pdo;
     static $u = null, $loaded = false;
@@ -105,12 +109,10 @@ function requireAdmin(): void {
 
 // ================= Гарантия =================
 
-// Дата окончания = дата покупки + N месяцев
 function calcWarrantyEnd(string $purchaseDate, int $months): string {
     return (new DateTime($purchaseDate))->modify("+$months months")->format('Y-m-d');
 }
 
-// Оформление статусов (цвета Bootstrap)
 function statusMeta(string $s): array {
     return [
         'активна'  => ['row' => 'table-success', 'badge' => 'bg-success'],
@@ -119,10 +121,9 @@ function statusMeta(string $s): array {
     ][$s] ?? ['row' => '', 'badge' => 'bg-secondary'];
 }
 
-// Расчёт статуса на лету в PHP (дублирует логику VIEW warranty_status)
 function warrantyInfo(string $endDate): array {
     $days = (int)(new DateTime('today'))->diff(new DateTime($endDate))->format('%r%a');
-    if ($days < 0)                 $status = 'истекла';
+    if ($days < 0)                  $status = 'истекла';
     elseif ($days <= EXPIRING_DAYS) $status = 'истекает';
     else                            $status = 'активна';
     return ['status' => $status, 'days_left' => $days] + statusMeta($status);
@@ -138,6 +139,51 @@ function formatBytes(int $b): string {
     if ($b >= 1048576) return round($b / 1048576, 2) . ' МБ';
     if ($b >= 1024)    return round($b / 1024, 1) . ' КБ';
     return $b . ' Б';
+}
+
+// ================= OCR / чеки: вспомогательные =================
+
+function ocrStatusMeta(?string $s): array {
+    return [
+        'done'        => ['label' => 'Распознан',      'badge' => 'bg-success'],
+        'failed'      => ['label' => 'Ошибка OCR',     'badge' => 'bg-danger'],
+        'unsupported' => ['label' => 'PDF · без OCR',  'badge' => 'bg-secondary'],
+        'pending'     => ['label' => 'Ожидает OCR',    'badge' => 'bg-warning text-dark'],
+    ][$s ?? 'pending'] ?? ['label' => 'Ожидает OCR', 'badge' => 'bg-warning text-dark'];
+}
+
+function storeBadgeClass(?string $s): string {
+    $s = mb_strtolower((string)$s, 'UTF-8');
+    if (str_contains($s, 'dns') || str_contains($s, 'днс')) return 'store-dns';
+    if (str_contains($s, 'видео') || str_contains($s, 'mvideo')) return 'store-mvideo';
+    if (str_contains($s, 'эльдорадо') || str_contains($s, 'эльдорадо') || str_contains($s, 'eldorado')) return 'store-eldorado';
+    return 'bg-secondary';
+}
+
+function receiptThumbPath(int $id): string { return UPLOAD_DIR . '/thumbs/thumb_' . $id . '.jpg'; }
+
+function removeReceiptFiles(string $relPath, int $id): void {
+    @unlink(__DIR__ . '/' . $relPath);
+    @unlink(receiptThumbPath($id));
+}
+
+/** Кэш-превью чека (GD). Возвращает путь к миниатюре или null → отдаём оригинал. */
+function ensureReceiptThumb(int $id, string $absSrc): ?string {
+    $dst = receiptThumbPath($id);
+    if (is_file($dst)) return $dst;
+    if (!function_exists('imagecreatefromstring')) return null;
+    $data = @file_get_contents($absSrc);
+    if ($data === false) return null;
+    $img = @imagecreatefromstring($data);
+    if (!$img) return null;
+    $w = imagesx($img); $h = imagesy($img);
+    $tw = 480; $th = max(1, (int)round($h * $tw / max(1, $w)));
+    $thumb = imagecreatetruecolor($tw, $th);
+    imagecopyresampled($thumb, $img, 0, 0, 0, 0, $tw, $th, $w, $h);
+    if (!is_dir(dirname($dst))) mkdir(dirname($dst), 0777, true);
+    $ok = imagejpeg($thumb, $dst, 85);
+    imagedestroy($img); imagedestroy($thumb);
+    return $ok ? $dst : null;
 }
 
 // ================= Валидация формы техники =================

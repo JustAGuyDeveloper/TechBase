@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `username`      VARCHAR(50)  NOT NULL,
   `email`         VARCHAR(100) NOT NULL,
   `password_hash` VARCHAR(255) NOT NULL,
-  `role`          ENUM('Пользователь','Администратор') NOT NULL DEFAULT 'Пользователь',
+  `role`          ENUM('user','admin') NOT NULL DEFAULT 'user',
   `created_at`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_username` (`username`),
@@ -56,19 +56,37 @@ CREATE TABLE IF NOT EXISTS `receipts` (
     FOREIGN KEY (`appliance_id`) REFERENCES `appliances` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. Статус гарантии — вычисляемое представление (VIEW)
---    «истекает» = осталось 30 дней или меньше (синхронно с EXPIRING_DAYS в config.php)
+-- 4. Результаты распознавания чеков (OCR), 1:1 к receipts
+CREATE TABLE IF NOT EXISTS `receipt_ocr` (
+  `id`              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `receipt_id`      INT UNSIGNED NOT NULL,
+  `status`          ENUM('pending','done','failed','unsupported') NOT NULL DEFAULT 'pending',
+  `raw_text`        MEDIUMTEXT,
+  `brand`           VARCHAR(100) DEFAULT NULL,
+  `model`           VARCHAR(150) DEFAULT NULL,
+  `store`           VARCHAR(100) DEFAULT NULL,
+  `warranty_months` SMALLINT UNSIGNED DEFAULT NULL,
+  `engine`          VARCHAR(50)  DEFAULT NULL,
+  `error`           VARCHAR(255) DEFAULT NULL,
+  `processed_at`    DATETIME DEFAULT NULL,
+  `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_receipt` (`receipt_id`),
+  CONSTRAINT `fk_ocr_receipt`
+    FOREIGN KEY (`receipt_id`) REFERENCES `receipts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5. Статус гарантии — вычисляемое представление (VIEW)
 CREATE OR REPLACE VIEW `warranty_status` AS
 SELECT
   a.`id` AS `appliance_id`,
   CASE
-    WHEN a.`warranty_end_date` < CURDATE() THEN 'Истекла'
-    WHEN DATEDIFF(a.`warranty_end_date`, CURDATE()) <= 30 THEN 'Истекает'
-    ELSE 'Активна'
+    WHEN a.`warranty_end_date` < CURDATE() THEN 'истекла'
+    WHEN DATEDIFF(a.`warranty_end_date`, CURDATE()) <= 30 THEN 'истекает'
+    ELSE 'активна'
   END AS `status`,
   DATEDIFF(a.`warranty_end_date`, CURDATE()) AS `days_left`
 FROM `appliances` a;
 
 -- Администратор создаётся скриптом install.php (admin / admin123).
--- Либо выдать роль вручную зарегистрированному пользователю:
 -- UPDATE users SET role='admin' WHERE username='ваш_логин';

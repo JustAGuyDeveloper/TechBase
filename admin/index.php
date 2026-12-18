@@ -3,15 +3,15 @@ require_once __DIR__ . '/../config.php';
 requireAdmin();
 $me = currentUser();
 
-// Простые отчёты
 $stats = [
     'users'      => (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn(),
     'appliances' => (int)$pdo->query('SELECT COUNT(*) FROM appliances')->fetchColumn(),
     'receipts'   => (int)$pdo->query('SELECT COUNT(*) FROM receipts')->fetchColumn(),
     'expired'    => (int)$pdo->query("SELECT COUNT(*) FROM warranty_status WHERE status='истекла'")->fetchColumn(),
 ];
+$ocrDone = (int)$pdo->query("SELECT COUNT(*) FROM receipt_ocr WHERE status='done'")->fetchColumn();
+$ocrPct  = $stats['receipts'] > 0 ? (int)round($ocrDone / $stats['receipts'] * 100) : 0;
 
-// Пользователи + количество их техники и записей с истёкшей гарантией
 $users = $pdo->query("SELECT u.*,
     (SELECT COUNT(*) FROM appliances a WHERE a.user_id = u.id) AS appliance_count,
     (SELECT COUNT(*) FROM appliances a JOIN warranty_status w ON w.appliance_id = a.id
@@ -39,6 +39,19 @@ require __DIR__ . '/../header.php';
             </div>
         </div>
     <?php endforeach; ?>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div style="min-width:260px">
+            <h2 class="h6 mb-1">🧾 Распознавание чеков (OCR)</h2>
+            <div class="small text-muted mb-2">Распознано <?= $ocrDone ?> из <?= $stats['receipts'] ?> чеков</div>
+            <div class="progress" style="height:8px;max-width:320px">
+                <div class="progress-bar bg-success" style="width:<?= $ocrPct ?>%"></div>
+            </div>
+        </div>
+        <a class="btn btn-primary" href="<?= BASE_URL ?>/admin/receipts.php">Чеки и OCR →</a>
+    </div>
 </div>
 
 <h2 class="h5 mb-3">Пользователи</h2>

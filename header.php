@@ -15,7 +15,7 @@ $u = currentUser();
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4 shadow-sm">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="<?= BASE_URL ?>/index.php">Учёт техники</a>
+        <a class="navbar-brand fw-bold" href="<?= BASE_URL ?>/index.php">🔧 Учёт техники</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
             <span class="navbar-toggler-icon"></span>
         </button>
@@ -26,6 +26,7 @@ $u = currentUser();
                     <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/appliances/add.php">Добавить технику</a></li>
                     <?php if (isAdmin()): ?>
                         <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/admin/index.php">Админ-панель</a></li>
+                        <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/admin/receipts.php">Чеки и OCR</a></li>
                     <?php endif; ?>
                 <?php endif; ?>
             </ul>
@@ -33,7 +34,7 @@ $u = currentUser();
                 <?php if ($u): ?>
                     <li class="nav-item">
                         <span class="navbar-text me-3">
-                            <?= e($u['username']) ?>
+                            👤 <?= e($u['username']) ?>
                             <span class="badge <?= isAdmin() ? 'bg-danger' : 'bg-light text-primary' ?>"><?= e($u['role']) ?></span>
                         </span>
                     </li>

@@ -14,14 +14,13 @@ if (!$st->fetch()) {
     redirect(BASE_URL . '/index.php');
 }
 
-// Сначала запоминаем файлы чеков (метаданные удалит каскад ON DELETE CASCADE)
-$st = $pdo->prepare('SELECT file_path FROM receipts WHERE appliance_id=?');
+$st = $pdo->prepare('SELECT id, file_path FROM receipts WHERE appliance_id=?');
 $st->execute([$id]);
-$paths = $st->fetchAll(PDO::FETCH_COLUMN);
+$files = $st->fetchAll();
 
 $pdo->prepare('DELETE FROM appliances WHERE id=? AND user_id=?')->execute([$id, $u['id']]);
 
-foreach ($paths as $p) @unlink(__DIR__ . '/../' . $p); // удаляем файлы с диска
+foreach ($files as $f) removeReceiptFiles($f['file_path'], (int)$f['id']);
 
 setFlash('success', 'Техника и её чеки удалены.');
 redirect(BASE_URL . '/index.php');

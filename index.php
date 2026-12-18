@@ -3,7 +3,6 @@ require_once __DIR__ . '/config.php';
 requireLogin();
 $u = currentUser();
 
-// Статистика по статусам (через VIEW warranty_status)
 $counts = ['активна' => 0, 'истекает' => 0, 'истекла' => 0];
 $st = $pdo->prepare("SELECT w.status, COUNT(*) c
                      FROM appliances a JOIN warranty_status w ON w.appliance_id = a.id
@@ -12,7 +11,6 @@ $st->execute([$u['id']]);
 foreach ($st as $r) $counts[$r['status']] = (int)$r['c'];
 $total = array_sum($counts);
 
-// Блок «Скоро истекает гарантия»
 $st = $pdo->prepare("SELECT a.id, a.brand, a.model, w.days_left
                      FROM appliances a JOIN warranty_status w ON w.appliance_id = a.id
                      WHERE a.user_id = ? AND w.status = 'истекает'
@@ -20,7 +18,6 @@ $st = $pdo->prepare("SELECT a.id, a.brand, a.model, w.days_left
 $st->execute([$u['id']]);
 $expiring = $st->fetchAll();
 
-// Фильтр по статусу и сортировка (значения — только из белых списков)
 $status  = $_GET['status'] ?? '';
 $sort    = $_GET['sort'] ?? 'end_asc';
 $sortMap = [

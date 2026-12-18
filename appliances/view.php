@@ -7,7 +7,6 @@ $id = (int)($_GET['id'] ?? 0);
 $st = $pdo->prepare('SELECT * FROM appliances WHERE id=?');
 $st->execute([$id]);
 $a = $st->fetch();
-// Владелец — полный доступ; администратор — просмотр
 if (!$a || ((int)$a['user_id'] !== (int)$u['id'] && !isAdmin())) {
     setFlash('danger', 'Запись не найдена или нет прав доступа.');
     redirect(BASE_URL . '/index.php');
@@ -16,7 +15,10 @@ if (!$a || ((int)$a['user_id'] !== (int)$u['id'] && !isAdmin())) {
 $isOwner = (int)$a['user_id'] === (int)$u['id'];
 $w = warrantyInfo($a['warranty_end_date']);
 
-$st = $pdo->prepare('SELECT * FROM receipts WHERE appliance_id=? ORDER BY uploaded_at DESC');
+$st = $pdo->prepare('SELECT r.*, o.status AS ocr_status, o.brand AS o_brand, o.model AS o_model,
+                            o.store AS o_store, o.warranty_months AS o_wm
+                     FROM receipts r LEFT JOIN receipt_ocr o ON o.receipt_id = r.id
+                     WHERE r.appliance_id=? ORDER BY r.uploaded_at DESC');
 $st->execute([$id]);
 $receipts = $st->fetchAll();
 
@@ -61,6 +63,9 @@ require __DIR__ . '/../header.php';
                 <button class="btn btn-outline-danger btn-sm">Удалить</button>
             </form>
         <?php endif; ?>
+        <?php if (isAdmin()): ?>
+            <a class="btn btn-outline-primary btn-sm" href="<?= BASE_URL ?>/admin/receipts.php">Чеки и OCR (админ)</a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -69,11 +74,31 @@ require __DIR__ . '/../header.php';
 <?php if ($receipts): ?>
     <div class="table-responsive card mb-3">
         <table class="table table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>Файл</th><th>Тип</th><th>Размер</th><th>Загружен</th><th class="text-end">Действия</th></tr></thead>
+            <thead class="table-light"><tr><th></th><th>Файл</th><th>Тип</th><th>Размер</th><th>Загружен</th><th class="text-end">Действия</th></tr></thead>
             <tbody>
-            <?php foreach ($receipts as $r): ?>
+            <?php foreach ($receipts as $r): $isPdf = $r['file_type'] === 'application/pdf'; ?>
                 <tr>
-                    <td>📄 <a target="_blank" href="<?= BASE_URL ?>/receipts/serve.php?id=<?= (int)$r['id'] ?>&mode=view"><?= e($r['original_name']) ?></a></td>
+                    <td style="width:64px">
+                        <?php if (!$isPdf): ?>
+                            <a target="_blank" href="<?= BASE_URL ?>/receipts/serve.php?id=<?= (int)$r['id'] ?>&mode=view">
+                                <img class="receipt-thumb" loading="lazy" alt="Чек"
+                                     src="<?= BASE_URL ?>/receipts/serve.php?id=<?= (int)$r['id'] ?>&mode=thumb">
+                            </a>
+                        <?php else: ?><span class="pdf-mini">PDF</span><?php endif; ?>
+                    </td>
+                    <td>
+                        📄 <a target="_blank" href="<?= BASE_URL ?>/receipts/serve.php?id=<?= (int)$r['id'] ?>&mode=view"><?= e($r['original_name']) ?></a>
+                        <?php if (isAdmin()): $om = ocrStatusMeta($r['ocr_status']); ?>
+                            <div class="small mt-1">
+                                <span class="badge <?= $om['badge'] ?>"><?= $om['label'] ?></span>
+                                <?php if ($r['ocr_status'] === 'done'): ?>
+                                    <span class="text-muted"><?= e(implode(' · ', array_filter([
+                                        $r['o_brand'], $r['o_model'], $r['o_store'],
+                                        $r['o_wm'] ? $r['o_wm'] . ' мес.' : null]))) ?></span>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                    </td>
                     <td><span class="badge bg-secondary"><?= e(strtoupper(explode('/', $r['file_type'])[1] ?? $r['file_type'])) ?></span></td>
                     <td><?= formatBytes((int)$r['file_size']) ?></td>
                     <td><?= date('d.m.Y H:i', strtotime($r['uploaded_at'])) ?></td>
@@ -98,6 +123,7 @@ require __DIR__ . '/../header.php';
 <?php if ($isOwner): ?>
     <div class="card"><div class="card-body">
         <h3 class="h6">Загрузить чек (PDF, JPG, PNG — до 10 МБ)</h3>
+        <p class="small text-muted mb-2">Изображения JPG/PNG автоматически распознаются: бренд, модель, магазин и срок гарантии увидит администратор.</p>
         <form method="post" action="<?= BASE_URL ?>/receipts/upload.php" enctype="multipart/form-data" class="row g-2 align-items-center">
             <?= csrfField() ?>
             <input type="hidden" name="appliance_id" value="<?= $id ?>">

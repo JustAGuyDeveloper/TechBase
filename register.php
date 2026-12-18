@@ -12,17 +12,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pass  = $_POST['password'] ?? '';
     $pass2 = $_POST['password_confirm'] ?? '';
 
-    // Валидация
     if (!preg_match('/^[A-Za-zА-Яа-яЁё0-9_-]{3,50}$/u', $old['username'])) {
         $errors['username'] = 'Логин: 3–50 символов (буквы, цифры, «_», «-»).';
     }
     if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || mb_strlen($old['email']) > 100) {
         $errors['email'] = 'Укажите корректный e-mail.';
     }
-    if (strlen($pass) < 6)   $errors['password'] = 'Пароль — минимум 6 символов.';
-    if ($pass !== $pass2)    $errors['password_confirm'] = 'Пароли не совпадают.';
+    if (strlen($pass) < 6) $errors['password'] = 'Пароль — минимум 6 символов.';
+    if ($pass !== $pass2)  $errors['password_confirm'] = 'Пароли не совпадают.';
 
-    // Проверка уникальности логина и e-mail
     if (!$errors) {
         $st = $pdo->prepare('SELECT username, email FROM users WHERE username=? OR email=?');
         $st->execute([$old['username'], $old['email']]);
@@ -32,10 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // Сохранение в БД. Роль всегда 'user' — админ выдаётся отдельно (install.php / SQL).
     if (!$errors) {
         try {
-            $pdo->prepare('INSERT INTO users (username, email, password_hash, role) VALUES (?,?,?,\'Пользователь\')')
+            $pdo->prepare('INSERT INTO users (username, email, password_hash, role) VALUES (?,?,?,\'user\')')
                 ->execute([$old['username'], $old['email'], password_hash($pass, PASSWORD_DEFAULT)]);
             setFlash('success', 'Регистрация успешна! Войдите под своими данными.');
             redirect(BASE_URL . '/login.php');

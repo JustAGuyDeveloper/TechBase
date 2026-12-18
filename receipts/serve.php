@@ -20,11 +20,28 @@ if (!is_file($file)) {
     die('Файл не найден на диске.');
 }
 
-$mode = ($_GET['mode'] ?? 'view') === 'download' ? 'attachment' : 'inline';
+$mode = $_GET['mode'] ?? 'view';
+
+// Миниатюра для предпросмотра (кэшируется в uploads/thumbs)
+if ($mode === 'thumb' && $r['file_type'] !== 'application/pdf') {
+    $thumb = ensureReceiptThumb($id, $file);
+    if ($thumb) {
+        header('Content-Type: image/jpeg');
+        header('Content-Length: ' . filesize($thumb));
+        header('Content-Disposition: inline');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, max-age=86400');
+        readfile($thumb);
+        exit;
+    }
+}
+
+$disp = $mode === 'download' ? 'attachment' : 'inline';
+$ext  = pathinfo($file, PATHINFO_EXTENSION);
 
 header('Content-Type: ' . $r['file_type']);
 header('Content-Length: ' . filesize($file));
-header('Content-Disposition: ' . $mode . '; filename="receipt.' . basename($file, '') . '"; filename*=UTF-8\'\'' . rawurlencode($r['original_name']));
+header('Content-Disposition: ' . $disp . '; filename="receipt_' . $id . '.' . $ext . '"; filename*=UTF-8\'\'' . rawurlencode($r['original_name']));
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, max-age=0');
 readfile($file);
